@@ -1,0 +1,16 @@
+{
+  "name": "mind2md",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-editor.mjs",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "markdown-it": "14.1.1",
+    "markmap-view": "0.18.13"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12"
+  }
+}
