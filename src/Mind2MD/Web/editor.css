@@ -4,7 +4,6 @@ body { margin:0; height:100vh; display:grid; grid-template-rows:62px minmax(0,1f
 header,.panehead,nav,.history,.actions,.maptools,.viewtools,footer,.brand { display:flex; align-items:center }
 header { gap:30px; background:#153f40; color:white; padding:0 22px }
 .brand { font-size:21px; font-weight:650; letter-spacing:-.04em; gap:9px }
-.brand svg { width:28px; height:30px; fill:none; stroke:#a8e9c7; stroke-width:2.6; stroke-linecap:round }
 button,input,textarea { font:inherit }
 button { background:transparent; color:inherit; border:0; border-radius:5px; font-weight:500; cursor:pointer; padding:6px 11px }
 button:hover { background:#e1ebe4 }
@@ -27,16 +26,27 @@ textarea:focus { box-shadow:inset 3px 0 #90bfaa }
 ::selection { background:#c2e6d4 }
 .canvas { position:relative; flex:1; min-height:0; background-color:#fafbf7; background-image:radial-gradient(#ced9ce .8px,transparent .8px); background-size:18px 18px }
 #map { width:100%; height:100%; display:block; user-select:none; touch-action:none; font-family:inherit; color:var(--ink) }
+#map.forest .markmap-node[data-depth="1"],
+#map.forest .markmap-link[data-depth="2"] { display:none }
 .maptools,.viewtools { position:absolute; gap:2px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:7px; font-size:13px }
 .maptools { top:14px; left:16px }
 .maptools i { width:1px; height:18px; background:var(--line); margin:0 3px }
 .viewtools { right:16px; bottom:16px }
 .viewtools button:first-child,.viewtools button:last-child { font-size:17px; line-height:20px }
 .node-label { display:inline-block; white-space:pre-wrap; overflow-wrap:anywhere; padding:3px 6px; border-radius:4px; cursor:pointer; font-size:15px; line-height:1.5 }
+.node-label[data-id]:not([data-id="-1"]) { cursor:grab }
+.node-label.drag-source { opacity:.4 }
 .node-label.selected { background:#cee8d9; color:#123e33 }
-.node-label.over-child { outline:2px solid #16805c; outline-offset:-2px }
-.node-label.over-before { box-shadow:inset 0 3px #16805c }
-.node-label.over-after { box-shadow:inset 0 -3px #16805c }
+#drag-ghost,#drop-marker { position:fixed; pointer-events:none; z-index:3 }
+#drag-ghost { top:0; left:0; max-width:min(280px,45vw); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:4px 10px; border-radius:5px; background:var(--ink); color:white; box-shadow:0 3px 9px #173f4033 }
+#drop-marker { --accent:#08784f; border-radius:3px }
+#drop-marker.sibling { height:3px; background:var(--accent) }
+#drop-marker.sibling::before { content:""; position:absolute; left:-3px; top:-2px; width:7px; height:7px; border-radius:50%; background:var(--accent) }
+#drop-marker.child { outline:2px solid var(--accent); background:#76c99d26 }
+#drop-marker.child::after { content:""; position:absolute; left:100%; top:50%; width:18px; height:8px; border:2px dashed var(--accent); border-left:0; border-radius:0 3px 3px 0 }
+#drop-marker.root { padding:3px 10px; color:var(--ink); background:var(--mint); border:1px dashed var(--quiet) }
+#canvas.root-drop { outline:2px dashed #49856a; outline-offset:-5px }
+#canvas.dragging,#canvas.dragging .node-label { cursor:grabbing }
 footer { border-top:1px solid var(--line); padding:0 17px; justify-content:space-between; gap:15px; background:#f3f6f2 }
 #state { font-variant-numeric:tabular-nums }
 #hint.error { color:#923717 }

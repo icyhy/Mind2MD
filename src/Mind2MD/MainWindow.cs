@@ -20,6 +20,8 @@ internal sealed class MainWindow : Window
         Width = 1240; Height = 800; MinWidth = 790; MinHeight = 520;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Title = "Mind2MD";
+        using var icon = typeof(MainWindow).Assembly.GetManifestResourceStream("Web/icon.png")!;
+        Icon = new WindowIcon(icon);
         Content = editor;
         editor.Message += Receive;
         editor.Failed += message => {
@@ -29,7 +31,7 @@ internal sealed class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center };
         };
         Closing += (_, e) => {
-            if (ready && !allowClose) { e.Cancel = true; editor.Send(new { type = "requestClose" }); }
+            if (ready && !allowClose) { e.Cancel = true; editor.Send("requestClose"); }
         };
     }
 
@@ -50,16 +52,16 @@ internal sealed class MainWindow : Window
                 case "ready":
                     ready = true;
                     if (startupPath is {} path) { startupPath = null; await LoadFile(Path.GetFullPath(path)); }
-                    else editor.Send(new { type = "new" });
+                    else editor.Send("new");
                     break;
                 case "new":
                     current = null;
-                    editor.Send(new { type = "new" });
+                    editor.Send("new");
                     break;
                 case "open":
                     var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "打开 Markdown", FileTypeFilter = [Markdown, FilePickerFileTypes.All] });
                     if (files.FirstOrDefault()?.TryGetLocalPath() is {} selected) await LoadFile(selected);
-                    else editor.Send(new { type = "cancel" });
+                    else editor.Send("cancel");
                     break;
                 case "save":
                 case "saveAs":
@@ -69,9 +71,9 @@ internal sealed class MainWindow : Window
                         var target = await StorageProvider.SaveFilePickerAsync(new() { Title = "保存 Markdown", SuggestedFileName = Path.GetFileName(current?.Path) ?? "未命名.md", DefaultExtension = "md", FileTypeChoices = [Markdown], ShowOverwritePrompt = true });
                         output = target?.TryGetLocalPath();
                     }
-                    if (output == null) { editor.Send(new { type = "cancel" }); break; }
+                    if (output == null) { editor.Send("cancel"); break; }
                     current = await MarkdownFile.Save(output, message.GetProperty("text").GetString()!, current);
-                    editor.Send(new { type = "saved", name = Path.GetFileName(output) });
+                    editor.Send("saved", name: Path.GetFileName(output));
                     break;
                 case "close":
                     allowClose = true;
@@ -79,7 +81,7 @@ internal sealed class MainWindow : Window
                     break;
             }
         }
-        catch (Exception ex) { editor.Send(new { type = "error", message = ex.Message }); }
+        catch (Exception ex) { editor.Send("error", message: ex.Message); }
         finally { busy = false; }
     }
 
@@ -87,6 +89,6 @@ internal sealed class MainWindow : Window
     {
         var loaded = await MarkdownFile.Open(path);
         current = loaded.File;
-        editor.Send(new { type = "opened", name = Path.GetFileName(path), text = loaded.Text });
+        editor.Send("opened", name: Path.GetFileName(path), text: loaded.Text);
     }
 }

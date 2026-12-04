@@ -8,8 +8,13 @@ namespace Mind2MD;
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) =>
-        AppBuilder.Configure<EditorApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+    public static void Main(string[] args)
+    {
+        BundledAssets.Initialize();
+        AppBuilder.Configure<EditorApp>().UseWin32().UseSkia()
+            .With(new Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] })
+            .StartWithClassicDesktopLifetime(args);
+    }
 }
 
 public sealed class EditorApp : Application

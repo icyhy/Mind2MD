@@ -1,15 +1,17 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
 <title>Mind2MD</title><link rel="stylesheet" href="editor.css"><script defer src="editor.js"></script></head>
 <body>
-<header><div class="brand"><svg aria-hidden="true" viewBox="0 0 32 32"><path d="M6 16h5c6 0 4-9 11-9h4M11 16c6 0 4 9 11 9h4M16 16h10"/></svg>Mind2MD</div>
+<header><div class="brand"><img src="icon.png" alt="" width="32" height="32">Mind2MD</div>
 <nav aria-label="文件"><button data-cmd="new">新建</button><button data-cmd="open">打开</button><button class="primary" data-cmd="save">保存</button><button data-cmd="saveAs">另存为</button></nav>
 <div class="history"><button data-cmd="undo" title="撤销 (Ctrl+Z)">撤销</button><button data-cmd="redo" title="重做 (Ctrl+Y)">重做</button></div></header>
 <main><section class="source"><div class="panehead"><h1>Markdown 源码</h1><span id="filename"></span></div>
 <textarea id="source" aria-label="Markdown 源码" spellcheck="false" autocomplete="off" wrap="off"></textarea></section>
 <section class="map"><div class="panehead"><h2>思维导图</h2><span id="count"></span></div>
 <div class="canvas" id="canvas"><svg id="map" tabindex="0" aria-label="思维导图画布"></svg>
+<div id="drag-ghost" aria-hidden="true" hidden></div>
+<div id="drop-marker" aria-hidden="true" hidden></div>
 <div class="maptools" role="toolbar" aria-label="节点编辑"><button data-cmd="sibling">同级节点</button><button data-cmd="child">子节点</button><i></i><button data-cmd="rename">改名</button><button data-cmd="delete">删除</button></div>
 <div class="viewtools" role="toolbar" aria-label="视图"><button data-cmd="minus" aria-label="缩小">−</button><button data-cmd="fit">适应画布</button><button data-cmd="plus" aria-label="放大">+</button></div>
 </div></section></main>

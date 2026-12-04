@@ -58,3 +58,20 @@ test('moving the last branch preserves the missing final newline', () => {
 test('renaming an empty heading preserves its closing marker', () => {
   assert.equal(rename('# ###  \n', 0, '新标题'), '# 新标题 ###  \n');
 });
+
+test('compact and spaced H1 roots own independent, editable branches', () => {
+  const text = '#root1\r\n## First\r\n# root2\r\n- Second';
+  const roots = outline(text).root.children;
+  assert.deepEqual(roots.map(n => [n.title, ...n.children.map(c => c.title)]),
+    [['root1', 'First'], ['root2', 'Second']]);
+  assert.equal(rename(text, 0, 'Renamed'), text.replace('root1', 'Renamed'));
+  assert.equal(remove(text, 0), '# root2\r\n- Second');
+  assert.equal(move(text, 0, 2), '# root2\r\n- Second\r\n## root1\r\n### First');
+  const third = add(text, 2, 'after', 'root3');
+  assert.deepEqual(outline(third.text).root.children.map(n => n.title), ['root1', 'root2', 'root3']);
+});
+
+test('compact H1 markers in protected blocks and inline text stay literal', () => {
+  const text = '---\n#yaml\n---\n#one\ntext #inline\n~~~\n#code\n~~~\n> #quote\n\n<div>\n#html\n</div>\n\n    #indented\n#two';
+  assert.deepEqual([...outline(text).nodes.values()].map(n => n.title), ['one', 'two']);
+});

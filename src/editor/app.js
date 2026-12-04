@@ -43,7 +43,13 @@ async function paint() {
     while (painted !== generation) {
       const version = generation;
       const root = doc.root.children.length === 1 ? doc.root.children[0] : doc.root;
-      await map.setData(tree(root));
+      const forest = doc.root.children.filter(n => n.depth === 1).length > 1;
+      if (forest !== svg.classList.contains('forest')) shouldFit = true;
+      svg.classList.toggle('forest', forest);
+      // Markmap lays out one tree. An empty layout root lets its children share the viewport.
+      const data = tree(root);
+      if (forest) data.content = '';
+      await map.setData(data);
       if (shouldFit && version === generation) { shouldFit = false; await map.fit(1.3); }
       painted = version;
     }
@@ -51,6 +57,7 @@ async function paint() {
   finally { painting = false; }
 }
 function sync(fit = false) {
+  endDrag();
   doc = outline(history.text);
   if (!doc.nodes.has(selected)) selected = doc.root.children[0]?.start ?? -1;
   const normalized = history.text.replace(/\r\n?/g, '\n');
@@ -146,14 +153,15 @@ document.addEventListener('keydown', e => {
   if (action) { e.preventDefault(); command(action); }
 });
 
-function labelAt(e) { return document.elementFromPoint(e.clientX, e.clientY)?.closest('.node-label'); }
-let drag, drop;
+const canvas = $('#canvas'), ghost = $('#drag-ghost'), marker = $('#drop-marker');
+let drag;
 svg.addEventListener('pointerdown', e => {
   const label = e.target.closest('.node-label');
-  if (!label || e.button !== 0 || painted !== generation) return;
+  if (!label || e.button !== 0 || !e.isPrimary || painted !== generation) return;
   const id = Number(label.dataset.id);
   pick(id); svg.focus();
-  drag = { id, x:e.clientX, y:e.clientY, active:false };
+  if (id < 0) return;
+  drag = { id, label, pointer:e.pointerId, x:e.clientX, y:e.clientY, active:false };
 }, true);
 svg.addEventListener('dblclick', e => {
   const label = e.target.closest('.node-label');
@@ -161,36 +169,91 @@ svg.addEventListener('dblclick', e => {
   e.stopPropagation(); e.preventDefault();
   command(Number(label.dataset.id) === -1 ? 'child' : 'rename');
 }, true);
-function clearDrop() {
-  drop?.element?.classList.remove('over-before','over-after','over-child');
-  drop = null;
+
+// Hit-test underneath the preview, including touch input captured by the source.
+function previewDrop(e) {
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const label = hit?.closest('.node-label');
+  const rect = label?.getBoundingClientRect();
+  const id = label ? Number(label.dataset.id) : -1;
+  const ratio = rect ? (e.clientY - rect.top) / rect.height : .5;
+  let mode = 'child';
+  if (!hit || !svg.contains(hit)) mode = 'outside';
+  else if (id >= 0 && ratio < .25) mode = 'before';
+  else if (id >= 0 && ratio > .75) mode = 'after';
+
+  // Parsing and validating the Markdown is only necessary when the destination changes.
+  if (drag.target === hit && drag.mode === mode) return;
+  drag.target = hit;
+  drag.mode = mode;
+  drag.result = null;
+  marker.hidden = true;
+  canvas.classList.remove('root-drop');
+  if (mode === 'outside') { hint('移回画布以放置节点'); return; }
+  try {
+    const result = move(history.text, drag.id, id, mode);
+    if (result === history.text) { hint('节点已在此位置'); return; }
+    drag.result = result;
+  } catch (error) { hint(error.message); return; }
+
+  marker.hidden = false;
+  marker.textContent = '';
+  if (!rect) {
+    const bounds = canvas.getBoundingClientRect();
+    marker.className = 'root';
+    marker.style.left = bounds.left + 16 + 'px';
+    marker.style.top = bounds.bottom - 42 + 'px';
+    marker.style.width = marker.style.height = '';
+    marker.textContent = '文档顶层';
+    canvas.classList.add('root-drop');
+    hint('移动到文档顶层');
+  } else {
+    const child = mode === 'child';
+    marker.className = child ? 'child' : 'sibling';
+    marker.style.left = rect.left + 'px';
+    marker.style.top = (mode === 'after' ? rect.bottom : rect.top) + 'px';
+    marker.style.width = rect.width + 'px';
+    marker.style.height = child ? rect.height + 'px' : '';
+    hint({before:'放在目标节点之前', after:'放在目标节点之后', child:'移入目标节点'}[mode]);
+  }
+}
+
+function endDrag() {
+  if (!drag) return;
+  const {label} = drag;
+  drag = null;
+  label.classList.remove('drag-source');
+  canvas.classList.remove('dragging','root-drop');
+  ghost.hidden = marker.hidden = true;
+  hint();
 }
 window.addEventListener('pointermove', e => {
-  if (!drag || drag.id < 0) return;
-  if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
-  drag.active = true;
-  clearDrop();
-  const element = labelAt(e);
-  if (!element) {
-    if (e.target === svg) { drop = { id:-1, mode:'child' }; hint('移动到文档顶层'); }
-    return;
+  if (drag?.pointer !== e.pointerId) return;
+  if (!drag.active) {
+    if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 5) return;
+    drag.active = true;
+    drag.label.classList.add('drag-source');
+    canvas.classList.add('dragging');
+    ghost.textContent = drag.label.textContent;
+    ghost.hidden = false;
   }
-  const id = Number(element.dataset.id);
-  if (id === drag.id) return;
-  const rect = element.getBoundingClientRect(), ratio = (e.clientY - rect.top) / rect.height;
-  const mode = id === -1 ? 'child' : ratio < .25 ? 'before' : ratio > .75 ? 'after' : 'child';
-  drop = {id, mode, element};
-  element.classList.add('over-' + mode);
-  hint({before:'放在目标节点之前', after:'放在目标节点之后', child:'移入目标节点'}[mode]);
+  ghost.style.transform = `translate(${e.clientX + 12}px,${e.clientY + 14}px)`;
+  previewDrop(e);
 });
-window.addEventListener('pointerup', () => {
-  const from = drag, to = drop;
-  drag = null; clearDrop();
-  if (!from?.active) return;
-  hint();
-  if (to) try { change(move(history.text, from.id, to.id, to.mode), -1); } catch(e) { hint(e.message, true); }
+window.addEventListener('pointerup', e => {
+  if (drag?.pointer !== e.pointerId) return;
+  if (drag.active) previewDrop(e);
+  const result = drag.result;
+  endDrag();
+  if (result != null) change(result, -1);
 });
-window.addEventListener('pointercancel', () => { drag = null; clearDrop(); hint(); });
+for (const event of ['pointercancel','lostpointercapture'])
+  svg.addEventListener(event, e => { if (drag?.pointer === e.pointerId) endDrag(); });
+window.addEventListener('pointerout', e => {
+  if (!e.relatedTarget && drag?.pointer === e.pointerId) endDrag();
+});
+window.addEventListener('blur', endDrag);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') endDrag(); });
 
 bridge.addEventListener('message', ({data}) => {
   if (data.type === 'requestClose') { command('close'); return; }

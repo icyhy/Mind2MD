@@ -2,6 +2,7 @@ import MarkdownIt from 'markdown-it';
 
 const markdown = new MarkdownIt({ html: true });
 const headingMarker = /^([ \t]{0,3})(#{1,6})(?:([ \t]+)|$)/;
+const compactRootMarker = /^( {0,3})(#)(?=[^#\s])/;
 const listMarker = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+|$)/;
 const linePattern = /([^\r\n]*)(\r\n|\r|\n|$)/g;
 const whitespace = text => text.match(/^[ \t]*/)[0];
@@ -20,7 +21,8 @@ export function outline(text) {
   // Hide front matter from the block parser while retaining its original line numbers.
   let frontEnd = -1;
   if (lines[0]?.body === '---') frontEnd = lines.findIndex((l, i) => i > 0 && /^(---|\.\.\.)\s*$/.test(l.body));
-  const input = lines.map((l, i) => i <= frontEnd ? '' : l.body).join('\n') + '\n';
+  // Expand compact H1 markers only in the parser input. Edits use the original lines.
+  const input = lines.map((l, i) => i <= frontEnd ? '' : l.body.replace(compactRootMarker, '$& ')).join('\n') + '\n';
   for (const token of markdown.parse(input, {})) {
     if (token.type === 'blockquote_open') quoted++;
     if (token.type === 'blockquote_close') quoted--;
@@ -30,7 +32,7 @@ export function outline(text) {
     if (!isItem && (token.type !== 'heading_open' || items.length)) continue;
     const [start, stop] = token.map;
     const first = lines[start].body;
-    const marker = first.match(isItem ? listMarker : headingMarker);
+    const marker = isItem ? first.match(listMarker) : first.match(headingMarker) || first.match(compactRootMarker);
     // Compact "- - item" shares one line between two items. Keep its outer source span.
     if (isItem && (!marker || nodes.has(start))) { items.push(items.at(-1) || headings.at(-1)); continue; }
     const setext = !isItem && !marker;
@@ -79,7 +81,7 @@ export function rename(text, id, title) {
     lines.splice(n.start + 1, n.underline - n.start - 1);
   } else {
     let prefix = line.body.slice(0, n.from);
-    if (n.marker && !n.marker[3] && !prefix.endsWith(' ')) prefix += ' ';
+    if (n.marker && !n.marker[3] && !prefix.endsWith(' ') && (!n.title || title.startsWith('#'))) prefix += ' ';
     const suffix = line.body.slice(n.from + n.title.length);
     const separator = n.kind === 'heading' && !n.title && suffix.startsWith('#') ? ' ' : '';
     line.body = prefix + title + separator + suffix;
@@ -142,7 +144,7 @@ function rewriteBranch(doc, node, kind, indent, depth) {
     if (node.setext && depth <= 2) {
       doc.lines[node.underline].body = doc.lines[node.underline].body.replace(/[=-]/g, depth === 1 ? '=' : '-');
     } else if (node.setext) first.body = '#'.repeat(depth) + ' ' + node.title;
-    else first.body = original.replace(headingMarker, (_, space, hash, gap) => space + '#'.repeat(depth) + (gap || ''));
+    else first.body = node.marker[1] + '#'.repeat(depth) + (node.marker[3] || (node.title ? ' ' : '')) + original.slice(node.from);
   }
   const skipUnderline = node.setext && (kind === 'item' || depth > 2);
   let cursor = node.start + 1;
