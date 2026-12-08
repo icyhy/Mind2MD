@@ -1,5 +1,5 @@
 import { Markmap } from 'markmap-view';
-import { History, outline, textareaEdit, rename, remove, add, move } from './document.js';
+import { History, outline, textareaEdit, rename, remove, add, moveBranch } from './document.js';
 
 const $ = selector => document.querySelector(selector);
 const source = $('#source'), svg = $('#map'), bridge = window.chrome.webview;
@@ -11,6 +11,7 @@ const map = Markmap.create(svg, { duration: 0, maxWidth: 280, paddingX: 6, spaci
 let history = new History(''), saved = '', filename = '未命名.md', selected = -1;
 let doc = outline(''), generation = 0, painted = -1, painting = false, shouldFit = true;
 let busy = false, afterSave = null, dirtySent;
+let dropLayout;
 const send = (action, extra = {}) => bridge.postMessage({ action, ...extra });
 const dirty = () => history.text !== saved;
 
@@ -32,6 +33,8 @@ function tree(n, color = 0) {
   const label = document.createElement('span');
   label.className = 'node-label' + (n.start === selected ? ' selected' : '');
   label.dataset.id = n.start;
+  // Markmap keys nodes by label HTML. Refresh its fold control when a branch becomes a leaf.
+  if (n.children.length) label.dataset.branch = '';
   label.textContent = n.kind === 'root' ? (doc.nodes.size ? '文档' : '添加首个节点') : n.title || '空节点';
   return { content: label.outerHTML, payload: { color },
     children: n.children.map((child, i) => tree(child, n === doc.root || n.parent === doc.root ? i % colors.length : color)) };
@@ -51,13 +54,31 @@ async function paint() {
       if (forest) data.content = '';
       await map.setData(data);
       if (shouldFit && version === generation) { shouldFit = false; await map.fit(1.3); }
+      if (dropLayout && version === generation) {
+        // Markmap applies even zero-duration SVG transforms on the next frame.
+        await new Promise(requestAnimationFrame);
+        if (dropLayout && version === generation) animateDrop(dropLayout);
+      }
       painted = version;
     }
   } catch (e) { hint(e.message, true); }
-  finally { painting = false; }
+  finally { painting = false; clearDropLayout(); }
 }
-function sync(fit = false) {
+function clearDropLayout() {
+  if (!dropLayout) return;
+  dropLayout.source.classList.remove('drag-source');
+  ghost.hidden = true;
+  dropLayout = null;
+}
+function sync(fit = false, layout = null) {
+  clearDropLayout();
   endDrag();
+  for (const animation of svg.getAnimations({subtree:true})) animation.cancel();
+  if (layout) {
+    dropLayout = layout;
+    layout.source.classList.add('drag-source');
+    ghost.hidden = false;
+  }
   doc = outline(history.text);
   if (!doc.nodes.has(selected)) selected = doc.root.children[0]?.start ?? -1;
   const normalized = history.text.replace(/\r\n?/g, '\n');
@@ -67,8 +88,8 @@ function sync(fit = false) {
   refreshControls();
   requestAnimationFrame(paint);
 }
-function change(text, id = selected) {
-  if (history.apply(text)) { selected = id; sync(); }
+function change(text, id = selected, layout = null) {
+  if (history.apply(text)) { selected = id; sync(false, layout); }
 }
 function pick(id) {
   selected = id;
@@ -155,13 +176,42 @@ document.addEventListener('keydown', e => {
 
 const canvas = $('#canvas'), ghost = $('#drag-ghost'), marker = $('#drop-marker');
 let drag;
+
+function nodePositions() {
+  const positions = new Map();
+  for (const label of svg.querySelectorAll('.node-label')) {
+    positions.set(Number(label.dataset.id), label.getBoundingClientRect());
+  }
+  return positions;
+}
+
+function animateDrop({ positions, previousIds }) {
+  const timing = {duration: 240, easing: 'ease-out'};
+  const scale = map.g.node().getScreenCTM().a;
+  for (const label of svg.querySelectorAll('.node-label')) {
+    const id = Number(label.dataset.id);
+    const from = positions.get(previousIds.get(id) ?? id);
+    if (!from) continue;
+    const to = label.getBoundingClientRect();
+    const dx = (from.left - to.left) / scale, dy = (from.top - to.top) / scale;
+    if (Math.abs(dx) + Math.abs(dy) < .5) continue;
+    label.closest('.markmap-node').animate([{translate: `${dx}px ${dy}px`}, {translate:'0 0'}], timing);
+  }
+  for (const link of svg.querySelectorAll('.markmap-link')) {
+    link.animate([{opacity:0}, {opacity:1}], timing);
+  }
+  clearDropLayout();
+}
+
 svg.addEventListener('pointerdown', e => {
   const label = e.target.closest('.node-label');
   if (!label || e.button !== 0 || !e.isPrimary || painted !== generation) return;
   const id = Number(label.dataset.id);
   pick(id); svg.focus();
   if (id < 0) return;
-  drag = { id, label, pointer:e.pointerId, x:e.clientX, y:e.clientY, active:false };
+  const rect = label.getBoundingClientRect();
+  drag = { id, label, pointer:e.pointerId, x:e.clientX, y:e.clientY,
+    offsetX:e.clientX - rect.left, offsetY:e.clientY - rect.top, active:false };
 }, true);
 svg.addEventListener('dblclick', e => {
   const label = e.target.closest('.node-label');
@@ -191,8 +241,8 @@ function previewDrop(e) {
   canvas.classList.remove('root-drop');
   if (mode === 'outside') { hint('移回画布以放置节点'); return; }
   try {
-    const result = move(history.text, drag.id, id, mode);
-    if (result === history.text) { hint('节点已在此位置'); return; }
+    const result = moveBranch(history.text, drag.id, id, mode);
+    if (result.text === history.text) { hint('节点已在此位置'); return; }
     drag.result = result;
   } catch (error) { hint(error.message); return; }
 
@@ -235,17 +285,28 @@ window.addEventListener('pointermove', e => {
     drag.label.classList.add('drag-source');
     canvas.classList.add('dragging');
     ghost.textContent = drag.label.textContent;
+    const style = getComputedStyle(drag.label);
+    ghost.style.font = style.font;
+    ghost.style.width = style.width;
+    ghost.style.scale = String(map.g.node().getScreenCTM().a);
     ghost.hidden = false;
   }
-  ghost.style.transform = `translate(${e.clientX + 12}px,${e.clientY + 14}px)`;
+  ghost.style.translate = `${e.clientX - drag.offsetX}px ${e.clientY - drag.offsetY}px`;
   previewDrop(e);
 });
 window.addEventListener('pointerup', e => {
   if (drag?.pointer !== e.pointerId) return;
   if (drag.active) previewDrop(e);
   const result = drag.result;
-  endDrag();
-  if (result != null) change(result, -1);
+  let layout;
+  if (result && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const positions = nodePositions();
+    ghost.style.translate = `${e.clientX - drag.offsetX}px ${e.clientY - drag.offsetY}px`;
+    positions.set(drag.id, ghost.getBoundingClientRect());
+    layout = {positions, previousIds:result.previousIds, source:drag.label};
+  }
+  if (result) change(result.text, result.id, layout);
+  else endDrag();
 });
 for (const event of ['pointercancel','lostpointercapture'])
   svg.addEventListener(event, e => { if (drag?.pointer === e.pointerId) endDrag(); });

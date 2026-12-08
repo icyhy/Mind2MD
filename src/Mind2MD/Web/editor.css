@@ -35,10 +35,11 @@ textarea:focus { box-shadow:inset 3px 0 #90bfaa }
 .viewtools button:first-child,.viewtools button:last-child { font-size:17px; line-height:20px }
 .node-label { display:inline-block; white-space:pre-wrap; overflow-wrap:anywhere; padding:3px 6px; border-radius:4px; cursor:pointer; font-size:15px; line-height:1.5 }
 .node-label[data-id]:not([data-id="-1"]) { cursor:grab }
-.node-label.drag-source { opacity:.4 }
+.node-label.drag-source { opacity:0 }
 .node-label.selected { background:#cee8d9; color:#123e33 }
 #drag-ghost,#drop-marker { position:fixed; pointer-events:none; z-index:3 }
-#drag-ghost { top:0; left:0; max-width:min(280px,45vw); overflow:hidden; white-space:nowrap; text-overflow:ellipsis; padding:4px 10px; border-radius:5px; background:var(--ink); color:white; box-shadow:0 3px 9px #173f4033 }
+#drag-ghost { top:0; left:0; transform-origin:top left; box-shadow:0 3px 9px #173f4033; opacity:.88 }
+#drag-ghost[hidden] { display:none }
 #drop-marker { --accent:#08784f; border-radius:3px }
 #drop-marker.sibling { height:3px; background:var(--accent) }
 #drop-marker.sibling::before { content:""; position:absolute; left:-3px; top:-2px; width:7px; height:7px; border-radius:50%; background:var(--accent) }

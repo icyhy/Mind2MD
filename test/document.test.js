@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { History, outline, rename, add, remove, move, textareaEdit } from '../src/editor/document.js';
+import { History, outline, rename, add, remove, move, moveBranch, textareaEdit } from '../src/editor/document.js';
 
 const original = ['# 笔记','## 重名','第一段 [链接](路径)','## 重名','| 项目 | 值 |','| --- | --- |','| A | 1 |','- 清单','  - 子项','## 归档','保留  ',''].join('\r\n');
 test('rename the second duplicate, reparent its whole branch, undo twice and redo', () => {
@@ -29,6 +29,13 @@ test('setext rename and demote, including multiline title', () => {
   const text = '# A\n## B\nFirst\nsecond\n======\nbody';
   assert.equal(rename(text,2,'New'),'# A\n## B\nNew\n======\nbody');
   assert.equal(move(text,2,1),'# A\n## B\n### First second\nbody');
+});
+test('drop animation and selection track duplicate nodes when a setext underline disappears', () => {
+  const text = '# A\n## Same\nSame\n====\n- child\n# B';
+  const result = moveBranch(text, 2, 1);
+  assert.equal(result.text, '# A\n## Same\n### Same\n- child\n# B');
+  assert.equal(result.id, 2);
+  assert.deepEqual([...result.previousIds], [[0,0], [1,1], [2,2], [3,4], [4,5]]);
 });
 test('reorder list branches and change list parent while retaining continuation blocks', () => {
   const text = '# A\n- a\n  paragraph\n  - child\n- b\n';
