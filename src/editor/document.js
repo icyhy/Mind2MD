@@ -166,12 +166,16 @@ function rewriteBranch(doc, node, kind, indent, depth) {
 }
 
 export function move(text, id, targetId, mode = 'child') {
+  return moveBranch(text, id, targetId, mode).text;
+}
+
+export function moveBranch(text, id, targetId, mode = 'child') {
   const doc = outline(text), node = doc.nodes.get(id), target = doc.nodes.get(targetId) || (targetId === -1 ? doc.root : null);
-  if (!node || !target || (target === doc.root && mode !== 'child')) return text;
+  if (!node || !target || (target === doc.root && mode !== 'child')) return { text };
   for (let p = target; p; p = p.parent) if (p === node) throw Error('不能将节点移动到自身或其子节点。');
   const kind = mode === 'child' ? (target.kind === 'item' || target.depth === 6 ? 'item' : node.kind) : target.kind;
   const dest = destination(doc, target, mode, kind);
-  if (dest.parent === node.parent && (dest.at === node.start || dest.at === node.end)) return text;
+  if (dest.parent === node.parent && (dest.at === node.start || dest.at === node.end)) return { text };
   rewriteBranch(doc, node, kind, dest.indent, dest.depth);
   const branch = doc.lines.splice(node.start, node.end - node.start).filter(l => !l.omit);
   const at = dest.at > node.start ? dest.at - (node.end - node.start) : dest.at;
@@ -182,6 +186,7 @@ export function move(text, id, targetId, mode = 'child') {
   // Verify source identities after reparsing (duplicate labels are valid).
   const rebuilt = outline(result);
   const byLine = new Map(doc.lines.map((line, i) => [line, i]));
+  const previousIds = new Map();
   for (const n of doc.nodes.values()) {
     const newNode = rebuilt.nodes.get(byLine.get(n.sourceLine));
     const expected = n === node ? dest.parent : n.parent;
@@ -189,8 +194,9 @@ export function move(text, id, targetId, mode = 'child') {
     if (!newNode || newNode.parent.start !== expectedId) {
       throw Error('此位置会改变其他节点的归属。请调整目标位置或在源码区编辑。');
     }
+    previousIds.set(newNode.start, n.start);
   }
-  return result;
+  return { text: result, id: at, previousIds };
 }
 
 // Textareas expose LF offsets. Translate only the edited range back to the original line endings.
