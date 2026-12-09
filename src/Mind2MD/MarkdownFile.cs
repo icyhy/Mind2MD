@@ -23,6 +23,12 @@ internal sealed record MarkdownFile(string Path, Encoding Encoding, byte[] Origi
     {
         var encoding = previous?.Encoding ?? Utf8;
         byte[] bytes = [.. encoding.GetPreamble(), .. encoding.GetBytes(text)];
+        await WriteAtomic(path, bytes, previous);
+        return new(path, encoding, bytes);
+    }
+
+    public static async Task WriteAtomic(string path, byte[] bytes, MarkdownFile? previous = null)
+    {
         var temp = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path)!, $".mind2md-{Guid.NewGuid():N}.tmp");
         try
         {
@@ -33,7 +39,6 @@ internal sealed record MarkdownFile(string Path, Encoding Encoding, byte[] Origi
                     throw new IOException("磁盘上的文件已更改。请另存为新文件以保留两个版本。");
             }
             System.IO.File.Move(temp, path, true);
-            return new(path, encoding, bytes);
         }
         finally { System.IO.File.Delete(temp); }
     }
