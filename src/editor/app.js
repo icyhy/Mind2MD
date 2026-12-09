@@ -5,8 +5,9 @@ const $ = selector => document.querySelector(selector);
 const source = $('#source'), svg = $('#map'), bridge = window.chrome.webview;
 const defaultHint = '双击节点改名，拖动节点调整层级';
 const colors = ['#337766', '#57819b', '#a37048', '#78709a', '#618846'];
-const map = Markmap.create(svg, { duration: 0, maxWidth: 280, paddingX: 6, spacingVertical: 12,
-  spacingHorizontal: 58, fitRatio: .78, maxInitialScale: 1.3, color: n => colors[n.payload?.color ?? 0] });
+const mapOptions = { duration: 0, maxWidth: 280, paddingX: 6, spacingVertical: 12,
+  spacingHorizontal: 58, fitRatio: .78, maxInitialScale: 1.3, color: n => colors[n.payload?.color ?? 0] };
+const map = Markmap.create(svg, mapOptions);
 
 let history = new History(''), saved = '', filename = '未命名.md', selected = -1;
 let doc = outline(''), generation = 0, painted = -1, painting = false, shouldFit = true;
@@ -39,19 +40,23 @@ function tree(n, color = 0) {
   return { content: label.outerHTML, payload: { color },
     children: n.children.map((child, i) => tree(child, n === doc.root || n.parent === doc.root ? i % colors.length : color)) };
 }
+function mapData() {
+  const root = doc.root.children.length === 1 ? doc.root.children[0] : doc.root;
+  const forest = doc.root.children.filter(n => n.depth === 1).length > 1;
+  const data = tree(root);
+  // Markmap lays out one tree. An empty layout root lets its children share the viewport.
+  if (forest) data.content = '';
+  return {data, forest};
+}
 async function paint() {
   if (painting) return;
   painting = true;
   try {
     while (painted !== generation) {
       const version = generation;
-      const root = doc.root.children.length === 1 ? doc.root.children[0] : doc.root;
-      const forest = doc.root.children.filter(n => n.depth === 1).length > 1;
+      const {data, forest} = mapData();
       if (forest !== svg.classList.contains('forest')) shouldFit = true;
       svg.classList.toggle('forest', forest);
-      // Markmap lays out one tree. An empty layout root lets its children share the viewport.
-      const data = tree(root);
-      if (forest) data.content = '';
       await map.setData(data);
       if (shouldFit && version === generation) { shouldFit = false; await map.fit(1.3); }
       if (dropLayout && version === generation) {
@@ -122,6 +127,57 @@ $('#name').addEventListener('keydown', e => {
   }
 });
 
+async function exportPng() {
+  busy = true;
+  document.querySelector('main').inert = true;
+  const drawing = document.createElementNS(svg.namespaceURI, 'svg');
+  drawing.style.cssText = 'position:absolute;left:-10000px;pointer-events:none';
+  document.body.append(drawing);
+  const renderer = Markmap.create(drawing, mapOptions);
+  try {
+    const {data, forest} = mapData();
+    drawing.classList.toggle('forest', forest);
+    drawing.classList.add('export-map');
+    await renderer.setData(data);
+    // Zero-duration Markmap transitions still apply on the next animation frame.
+    await new Promise(requestAnimationFrame);
+    const bounds = renderer.g.node().getBBox();
+    const width = Math.ceil(bounds.width + 32), height = Math.ceil(bounds.height + 32);
+    const snapshot = drawing.cloneNode(true);
+    const style = snapshot.querySelector('style');
+    style.textContent += Array.from(document.querySelector('link[rel=stylesheet]').sheet.cssRules,
+      rule => rule.cssText).join('\n');
+    snapshot.style.cssText = drawing.style.cssText;
+    snapshot.style.position = 'static';
+    snapshot.style.width = width + 'px';
+    snapshot.style.height = height + 'px';
+    snapshot.style.fontFamily = getComputedStyle(svg).fontFamily;
+    snapshot.setAttribute('width', width);
+    snapshot.setAttribute('height', height);
+    snapshot.setAttribute('viewBox', [bounds.x - 16, bounds.y - 16, width, height].join(' '));
+    const image = new Image();
+    image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(snapshot));
+    await image.decode();
+    const output = document.createElement('canvas');
+    output.width = width;
+    output.height = height;
+    const context = output.getContext('2d');
+    context.fillStyle = getComputedStyle(canvas).backgroundColor;
+    context.fillRect(0, 0, width, height);
+    context.drawImage(image, 0, 0);
+    const url = output.toDataURL('image/png');
+    if (!url.startsWith('data:image/png;base64,')) throw new Error('导图尺寸超出 PNG 导出范围。');
+    send('exportPng', {png: url.slice(url.indexOf(',') + 1)});
+  } catch (error) {
+    busy = false;
+    document.querySelector('main').inert = false;
+    throw error;
+  } finally {
+    renderer.destroy();
+    drawing.remove();
+  }
+}
+
 function fileRequest(action) {
   busy = true; document.querySelector('main').inert = true;
   send(action, action.startsWith('save') ? {text: history.text} : {});
@@ -140,6 +196,7 @@ async function command(action) {
   hint();
   try {
     switch (action) {
+      case 'exportPng': return await exportPng();
       case 'about': return $('#about').showModal();
       case 'new': case 'open': case 'save': case 'saveAs': case 'close': return await fileCommand(action);
       case 'child': return await editName(action);
@@ -330,6 +387,8 @@ bridge.addEventListener('message', ({data}) => {
     saved = history.text;
     filename = data.name || '未命名.md';
     selected = -1; dirtySent = undefined; hint(); sync(true);
+  } else if (data.type === 'exported') {
+    hint('已导出 ' + data.name);
   } else if (data.type === 'saved') {
     saved = history.text; filename = data.name; dirtySent = undefined;
     refreshControls();

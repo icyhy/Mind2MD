@@ -25,9 +25,9 @@ textarea { width:100%; flex:1; border:0; resize:none; padding:23px 20px; backgro
 textarea:focus { box-shadow:inset 3px 0 #90bfaa }
 ::selection { background:#c2e6d4 }
 .canvas { position:relative; flex:1; min-height:0; background-color:#fafbf7; background-image:radial-gradient(#ced9ce .8px,transparent .8px); background-size:18px 18px }
-#map { width:100%; height:100%; display:block; user-select:none; touch-action:none; font-family:inherit; color:var(--ink) }
-#map.forest .markmap-node[data-depth="1"],
-#map.forest .markmap-link[data-depth="2"] { display:none }
+:is(#map,.export-map) { width:100%; height:100%; display:block; user-select:none; touch-action:none; font-family:inherit; color:var(--ink) }
+:is(#map,.export-map).forest .markmap-node[data-depth="1"],
+:is(#map,.export-map).forest .markmap-link[data-depth="2"] { display:none }
 .maptools,.viewtools { position:absolute; gap:2px; padding:4px; background:#fff; border:1px solid var(--line); border-radius:7px; font-size:13px }
 .maptools { top:14px; left:16px }
 .maptools i { width:1px; height:18px; background:var(--line); margin:0 3px }

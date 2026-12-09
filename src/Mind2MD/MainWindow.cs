@@ -78,6 +78,15 @@ internal sealed class MainWindow : Window
                     current = await MarkdownFile.Save(output, message.GetProperty("text").GetString()!, current);
                     editor.Send("saved", name: Path.GetFileName(output));
                     break;
+                case "exportPng":
+                    var png = await StorageProvider.SaveFilePickerAsync(new() {
+                        Title = "导出 PNG", SuggestedFileName = Path.ChangeExtension(Path.GetFileName(current?.Path) ?? "未命名", ".png"),
+                        DefaultExtension = "png", FileTypeChoices = [FilePickerFileTypes.ImagePng], ShowOverwritePrompt = true
+                    });
+                    if (png?.TryGetLocalPath() is not {} pngPath) { editor.Send("cancel"); break; }
+                    await MarkdownFile.WriteAtomic(pngPath, message.GetProperty("png").GetBytesFromBase64());
+                    editor.Send("exported", name: Path.GetFileName(pngPath));
+                    break;
                 case "close":
                     allowClose = true;
                     Close();
