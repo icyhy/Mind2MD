@@ -88,7 +88,7 @@ jobs:
         Configuration: ${{ matrix.configuration }}
 
     - name: Publish the application
-      run: dotnet publish Mind2MD/Mind2MD.csproj -c ${{ matrix.configuration }} -o ./publish --no-restore
+      run: dotnet publish src/Mind2MD/Mind2MD.csproj -c ${{ matrix.configuration }} -o ./publish --no-restore
     
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
