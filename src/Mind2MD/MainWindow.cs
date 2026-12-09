@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
@@ -51,6 +52,8 @@ internal sealed class MainWindow : Window
             {
                 case "ready":
                     ready = true;
+                    var version = typeof(MainWindow).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
+                    editor.Send("version", text: version.Split('+')[0]);
                     if (startupPath is {} path) { startupPath = null; await LoadFile(Path.GetFullPath(path)); }
                     else editor.Send("new");
                     break;
