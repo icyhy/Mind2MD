@@ -140,6 +140,7 @@ async function command(action) {
   hint();
   try {
     switch (action) {
+      case 'about': return $('#about').showModal();
       case 'new': case 'open': case 'save': case 'saveAs': case 'close': return await fileCommand(action);
       case 'child': return await editName(action);
       case 'sibling': case 'rename': if (doc.nodes.has(selected)) await editName(action); break;
@@ -317,6 +318,11 @@ window.addEventListener('blur', endDrag);
 document.addEventListener('keydown', e => { if (e.key === 'Escape') endDrag(); });
 
 bridge.addEventListener('message', ({data}) => {
+  if (data.type === 'version') {
+    $('#version').textContent = data.text;
+    $('[data-cmd="about"]').disabled = false;
+    return;
+  }
   if (data.type === 'requestClose') { command('close'); return; }
   busy = false; document.querySelector('main').inert = false;
   if (data.type === 'new' || data.type === 'opened') {
